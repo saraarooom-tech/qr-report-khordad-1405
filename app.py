@@ -10,7 +10,7 @@ import streamlit as st
 # Page Config
 # =========================================================
 st.set_page_config(
-    page_title="QR Report | Khordad 1405",
+    page_title="QR Performance Report",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -22,6 +22,8 @@ st.set_page_config(
 BASE_DIR = Path(__file__).parent
 DATA_DIR = BASE_DIR / "data"
 WEEKLY_DIR = DATA_DIR / "weekly"
+TRENDS_DIR = DATA_DIR / "trends"
+TRENDS_CSV = TRENDS_DIR / "weekly_trend.csv"
 DAILY_WEEK_04_DIR = DATA_DIR / "daily" / "week_04"
 CONFIG_FILE = DATA_DIR / "config" / "weeks.csv"
 
@@ -726,9 +728,9 @@ def load_weeks_config() -> pd.DataFrame:
     ).fillna(0).astype(int)
     return df.sort_values("week_id")
 
-def load_weekly_data():
+def load_weekly_data(max_weeks: int):
     weekly_data = {}
-    for week_id in [1, 2, 3, 4, 5]:
+    for week_id in range(1, max_weeks + 1):
         path = WEEKLY_DIR / f"week_{week_id:02d}.csv"
         if not path.exists():
             st.error(f"فایل هفتگی پیدا نشد: {path}")
@@ -737,6 +739,112 @@ def load_weekly_data():
         df = normalize_columns(raw, file_name=path.name)
         weekly_data[week_id] = df
     return weekly_data
+
+
+def _to_int_series(series: pd.Series) -> pd.Series:
+    return (
+        series.astype(str)
+        .str.replace(",", "", regex=False)
+        .str.strip()
+        .replace({"": "0", "nan": "0", "None": "0"})
+        .pipe(pd.to_numeric, errors="coerce")
+        .fillna(0)
+        .astype(int)
+    )
+
+
+def _normalize_week_label(value) -> str:
+    text = str(value).strip().lower()
+    match = re.search(r"(\d+)", text)
+    if match:
+        return f"Week {int(match.group(1)):02d}"
+    return str(value).strip()
+
+
+def _week_sort_key(label: str) -> int:
+    match = re.search(r"(\d+)", str(label))
+    return int(match.group(1)) if match else 0
+
+
+def load_trends_data():
+    if not TRENDS_CSV.exists():
+        return pd.DataFrame(), pd.DataFrame()
+
+    df = read_csv_smart(TRENDS_CSV)
+    df.columns = [clean_column_name(c) for c in df.columns]
+
+    rename_map = {}
+    for col in df.columns:
+        low = col.strip().lower()
+        if low in ["day", "date"]:
+            rename_map[col] = "day"
+        elif low in ["week", "week_id", "week_label", "week_title"]:
+            rename_map[col] = "week"
+        elif low in ["total", "weekly total", "total weekly"]:
+            rename_map[col] = "total"
+        elif low in ["otp_verified_count", "otp verified count", "otp"]:
+            rename_map[col] = "otp_verified_count"
+        elif low in ["ai_verified_count", "ai verified count", "ai"]:
+            rename_map[col] = "ai_verified_count"
+        elif low in ["manual_verified_count", "manual verified count", "manual"]:
+            rename_map[col] = "manual_verified_count"
+        elif low in ["total verified qr", "total_verified_qr", "verified qr", "total verified"]:
+            rename_map[col] = "total_verified_qr"
+
+    df = df.rename(columns=rename_map)
+    required = {"otp_verified_count", "ai_verified_count", "manual_verified_count"}
+    if not required.issubset(df.columns):
+        return pd.DataFrame(), pd.DataFrame()
+
+    out = df.copy()
+    for col in ["otp_verified_count", "ai_verified_count", "manual_verified_count"]:
+        out[col] = _to_int_series(out[col])
+
+    if "total_verified_qr" in out.columns:
+        out["total_verified_qr"] = _to_int_series(out["total_verified_qr"])
+    else:
+        out["total_verified_qr"] = (
+            out["otp_verified_count"] + out["ai_verified_count"] + out["manual_verified_count"]
+        )
+
+    if "total" in out.columns:
+        out["total"] = pd.to_numeric(
+            out["total"].astype(str).str.replace(",", "", regex=False).str.strip(),
+            errors="coerce",
+        )
+    else:
+        out["total"] = pd.NA
+
+    if "week" in out.columns:
+        out["week"] = out["week"].astype(str).str.strip()
+        out.loc[out["week"].isin(["", "nan", "None", "NaN"]), "week"] = pd.NA
+        out["week"] = out["week"].ffill()
+    else:
+        out["week"] = pd.NA
+
+    out = out[out["week"].notna()].copy()
+    out["week_label"] = out["week"].map(_normalize_week_label)
+    out["day_label"] = out["day"].astype(str).str.strip() if "day" in out.columns else out.index.astype(str)
+    daily_df = out.iloc[::-1].reset_index(drop=True)
+
+    weekly_rows = []
+    for week_label, group in out.groupby("week_label", sort=False):
+        total_value = group["total"].dropna()
+        weekly_total = int(total_value.iloc[0]) if not total_value.empty else int(group["total_verified_qr"].sum())
+        weekly_rows.append(
+            {
+                "week_label": week_label,
+                "week_sort": _week_sort_key(week_label),
+                "total": weekly_total,
+                "otp_verified_count": int(group["otp_verified_count"].sum()),
+                "ai_verified_count": int(group["ai_verified_count"].sum()),
+                "manual_verified_count": int(group["manual_verified_count"].sum()),
+                "total_verified_qr": int(group["total_verified_qr"].sum()),
+            }
+        )
+
+    weekly_df = pd.DataFrame(weekly_rows).sort_values("week_sort").reset_index(drop=True)
+    return daily_df, weekly_df
 
 def parse_day_file_info(path: Path):
     match = re.search(r"day_(\d{2})_(\d{4}-\d{2}-\d{2})", path.stem)
@@ -768,8 +876,9 @@ def load_daily_week_04() -> pd.DataFrame:
 # Load Data
 # =========================================================
 weeks_df = load_weeks_config()
-weekly_data = load_weekly_data()
+weekly_data = load_weekly_data(len(weeks_df))
 daily_week_04_df = load_daily_week_04()
+trend_daily_df, trend_weekly_df = load_trends_data()
 
 # =========================================================
 # Build Weekly Summary
@@ -795,13 +904,7 @@ for _, week in weeks_df.iterrows():
         }
     )
 summary_df = pd.DataFrame(summary_rows)
-week_titles = {
-    "week_01": "Week 01",
-    "week_02": "Week 02",
-    "week_03": "Week 03",
-    "week_04": "Week 04",
-    "week_05": "Week 05",
-}
+week_titles = {f"week_{i:02d}": f"Week {i:02d}" for i in range(1, len(weeks_df) + 1)}
 summary_df["week_label"] = (
     summary_df["week_title"]
     .map(week_titles)
@@ -816,7 +919,7 @@ html_block(
 <div class="report-hero">
     <div class="hero-inner">
         <div>
-            <div class="hero-title">QR Performance Report <span>| Khordad 1405</span></div>
+            <div class="hero-title">QR Performance Report</div>
             <div class="hero-subtitle">
                 Weekly and daily dashboard for qualified request and OTP verified QR by attribution channel
             </div>
@@ -830,8 +933,29 @@ html_block(
 # Weekly Overview
 # =========================================================
 html_block("""<div class="section-title">Weekly <span>Overview</span></div>""")
-card_cols = st.columns(len(summary_df))
-for i, row in summary_df.iterrows():
+overview_periods = []
+for start in range(0, len(summary_df), 4):
+    chunk = summary_df.iloc[start : start + 4]
+    first_id = int(chunk.iloc[0]["week_id"])
+    last_id = int(chunk.iloc[-1]["week_id"])
+    overview_periods.append(
+        {
+            "label": f"Weeks {first_id:02d}–{last_id:02d}",
+            "df": chunk.reset_index(drop=True),
+        }
+    )
+default_period_index = len(overview_periods) - 1 if overview_periods else 0
+overview_period = st.radio(
+    "Overview period",
+    [p["label"] for p in overview_periods],
+    index=default_period_index,
+    horizontal=True,
+    key="overview_period_selector",
+    label_visibility="collapsed",
+)
+overview_df = next(p["df"] for p in overview_periods if p["label"] == overview_period)
+card_cols = st.columns(len(overview_df))
+for i, row in overview_df.iterrows():
     week_id = int(row["week_id"])
     week_title = row["week_label"]
     total_qr = int(row["qualified_request"])
@@ -875,50 +999,88 @@ for i, row in summary_df.iterrows():
         html_block(card_html)
 
 # =========================================================
-# Weekly Trends - Single Chart
+# Weekly Trends - from data/trends/weekly_trend.csv
 # =========================================================
 html_block("""<div class="section-title">Weekly <span>Trends</span></div>""")
-weekly_trend_choice = st.radio(
-    "Weekly trend metric",
-    ["Both", "qualified request", "OTP verified QR"],
-    horizontal=True,
-    key="weekly_trend_metric_selector",
-)
-fig_weekly = go.Figure()
-if weekly_trend_choice in ["Both", "qualified request"]:
-    fig_weekly.add_trace(
-        go.Scatter(
-            x=summary_df["week_label"],
-            y=summary_df["qualified_request"],
-            mode="lines+markers",
-            name="qualified request",
-            line=dict(color=ORANGE, width=3.5, shape="spline"),
-            marker=dict(size=9, color=ORANGE, line=dict(color="#ffffff", width=1)),
-            fill="tozeroy" if weekly_trend_choice != "Both" else "none",
-            fillcolor="rgba(255,138,0,0.10)",
-            hovertemplate="<b>%{x}</b><br>qualified request: %{y:,}<extra></extra>",
-        )
+if trend_weekly_df.empty:
+    html_block(
+        """
+<div class="warning-box">
+    Trends file not found. Put data in data/trends/weekly_trend.csv
+</div>
+"""
     )
-if weekly_trend_choice in ["Both", "OTP verified QR"]:
-    fig_weekly.add_trace(
-        go.Scatter(
-            x=summary_df["week_label"],
-            y=summary_df["otp_verified_qr"],
-            mode="lines+markers",
-            name="OTP verified QR",
-            line=dict(color=ORANGE_2, width=3.5, shape="spline"),
-            marker=dict(size=9, color=ORANGE_2, line=dict(color="#ffffff", width=1)),
-            fill="tozeroy" if weekly_trend_choice != "Both" else "none",
-            fillcolor="rgba(255,179,71,0.10)",
-            hovertemplate="<b>%{x}</b><br>OTP verified QR: %{y:,}<extra></extra>",
-        )
+else:
+    trend_view = st.radio(
+        "Trend view",
+        ["Weekly Total", "Verified Breakdown", "Daily Verified"],
+        horizontal=True,
+        key="trend_view_selector",
     )
-fig_weekly.update_layout(
-    title=f"Weekly Trend | {weekly_trend_choice}",
-    height=430,
-)
-apply_plot_style(fig_weekly)
-st.plotly_chart(fig_weekly, use_container_width=True)
+
+    fig_trend = go.Figure()
+    if trend_view == "Weekly Total":
+        fig_trend.add_trace(
+            go.Scatter(
+                x=trend_weekly_df["week_label"],
+                y=trend_weekly_df["total"],
+                mode="lines+markers",
+                name="total",
+                line=dict(color=ORANGE, width=3.5, shape="spline"),
+                marker=dict(size=9, color=ORANGE, line=dict(color="#ffffff", width=1)),
+                fill="tozeroy",
+                fillcolor="rgba(255,138,0,0.10)",
+                hovertemplate="<b>%{x}</b><br>total: %{y:,}<extra></extra>",
+            )
+        )
+        fig_trend.update_layout(title="Weekly Trend | total", height=430)
+    elif trend_view == "Verified Breakdown":
+        breakdown_series = [
+            ("otp_verified_count", ORANGE),
+            ("ai_verified_count", ORANGE_2),
+            ("manual_verified_count", "#d98200"),
+            ("total_verified_qr", ORANGE_3),
+        ]
+        for col_name, color in breakdown_series:
+            fig_trend.add_trace(
+                go.Scatter(
+                    x=trend_weekly_df["week_label"],
+                    y=trend_weekly_df[col_name],
+                    mode="lines+markers",
+                    name=col_name.replace("_", " ") if col_name != "total_verified_qr" else "total verified QR",
+                    line=dict(color=color, width=3.5, shape="spline"),
+                    marker=dict(size=8, color=color, line=dict(color="#ffffff", width=1)),
+                    hovertemplate=f"<b>%{{x}}</b><br>{col_name}: %{{y:,}}<extra></extra>",
+                )
+            )
+        fig_trend.update_layout(title="Weekly Trend | verified breakdown", height=430)
+    else:
+        if trend_daily_df.empty:
+            html_block("""<div class="warning-box">Daily trend rows not found.</div>""")
+        else:
+            daily_series = [
+                ("otp_verified_count", ORANGE),
+                ("ai_verified_count", ORANGE_2),
+                ("manual_verified_count", "#d98200"),
+                ("total_verified_qr", ORANGE_3),
+            ]
+            for col_name, color in daily_series:
+                fig_trend.add_trace(
+                    go.Scatter(
+                        x=trend_daily_df["day_label"],
+                        y=trend_daily_df[col_name],
+                        mode="lines+markers",
+                        name=col_name.replace("_", " ") if col_name != "total_verified_qr" else "total verified QR",
+                        line=dict(color=color, width=3.2, shape="spline"),
+                        marker=dict(size=7, color=color, line=dict(color="#ffffff", width=1)),
+                        hovertemplate=f"<b>%{{x}}</b><br>{col_name}: %{{y:,}}<extra></extra>",
+                    )
+                )
+            fig_trend.update_layout(title="Daily Trend | verified QR", height=460)
+
+    if len(fig_trend.data) > 0:
+        apply_plot_style(fig_trend)
+        st.plotly_chart(fig_trend, use_container_width=True)
 # =========================================================
 # Weekly Tabs
 # =========================================================
@@ -1003,7 +1165,7 @@ for tab_index, tab in enumerate(tabs, start=1):
         table_df = channels_df.sort_values("otp_verified_qr", ascending=False).copy()
         table_df["qualified_request"] = table_df["qualified_request"].map(format_number)
         table_df["otp_verified_qr"] = table_df["otp_verified_qr"].map(format_number)
-        show_centered_table(table_df)
+        show_centered_table(table_df, height=420)
 
         # =================================================
         # Week 04 Daily Analysis
@@ -1414,6 +1576,7 @@ for tab_index, tab in enumerate(tabs, start=1):
                                 "qualified_request",
                                 "otp_verified_qr",
                             ],
+                            height=420,
                         )
 
 # =========================================================
