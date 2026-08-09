@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QR Performance Report</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
+<style>
+:root {
+  --orange:#ff8a00; --orange2:#ffb347; --orange3:#ffcf8a;
+  --text:#f7f7f7; --muted:#a5a5ad; --soft:#73737d;
+  --bg0:#0a0a0c; --bg1:#101012;
+}
+* { box-sizing:border-box; margin:0; padding:0; }
+body {
+  font-family:"DM Sans",sans-serif;
+  color:var(--text);
+  background:
+    radial-gradient(circle at 8% 8%, rgba(255,138,0,.14), transparent 24%),
+    radial-gradient(circle at 92% 4%, rgba(255,179,71,.06), transparent 30%),
+    linear-gradient(180deg, var(--bg0) 0%, var(--bg1) 45%, #0b0b0d 100%);
+  min-height:100vh;
+}
+.wrap { max-width:1500px; margin:0 auto; padding:28px 22px 48px; }
+.hero {
+  position:relative; overflow:hidden; border:1px solid rgba(255,255,255,.08);
+  border-radius:30px; padding:28px 30px; margin-bottom:26px;
+  background: linear-gradient(135deg, rgba(255,138,0,.12), rgba(255,138,0,.025), rgba(255,255,255,.03)),
+              linear-gradient(180deg, rgba(35,35,40,.96), rgba(15,15,18,.98));
+  box-shadow:0 28px 80px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.08);
+}
+.hero::after {
+  content:""; position:absolute; left:28px; right:28px; bottom:0; height:2px;
+  background:linear-gradient(90deg, transparent, var(--orange), transparent); opacity:.65;
+}
+.hero h1 { font-size:clamp(28px,4vw,36px); font-weight:900; letter-spacing:-.7px; }
+.hero h1 span { color:var(--orange); }
+.hero p { margin-top:9px; color:var(--muted); font-size:13px; font-weight:500; }
+.section-title { margin:26px 0 14px; font-size:23px; font-weight:900; letter-spacing:-.25px; }
+.section-title span { color:var(--orange); }
+.cards { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+@media (max-width:900px) { .cards { grid-template-columns:1fr; } }
+.week-card {
+  min-height:245px; border-radius:24px; padding:19px;
+  background: radial-gradient(circle at 100% 0%, rgba(255,138,0,.12), transparent 27%),
+              linear-gradient(180deg, rgba(37,37,42,.98), rgba(20,20,23,.98));
+  border:1px solid rgba(255,255,255,.08); border-bottom:3px solid var(--orange);
+  box-shadow:0 22px 55px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.06);
+}
+.week-top { display:flex; justify-content:space-between; gap:14px; margin-bottom:15px; }
+.week-name { font-size:17px; font-weight:900; }
+.week-date { margin-top:7px; color:var(--muted); font-size:12px; }
+.week-index {
+  width:36px; height:36px; border-radius:13px; display:flex; align-items:center; justify-content:center;
+  font-weight:900; border:1px solid rgba(255,138,0,.45);
+  background:linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.025));
+}
+.kpi-box { display:flex; flex-direction:column; gap:10px; margin-top:10px; }
+.kpi-line {
+  display:flex; justify-content:space-between; align-items:center;
+  background:rgba(10,10,12,.30); border:1px solid rgba(255,255,255,.06);
+  border-radius:16px; padding:12px 13px;
+}
+.kpi-label { color:var(--muted); font-size:12px; font-weight:700; }
+.kpi-value { font-size:22px; font-weight:900; }
+.target-box {
+  margin-top:14px; border-radius:17px; padding:12px 13px;
+  background:linear-gradient(135deg, rgba(255,138,0,.12), rgba(255,138,0,.035));
+  border:1px solid rgba(255,138,0,.22);
+}
+.target-row { display:flex; justify-content:space-between; color:var(--orange2); font-size:12px; font-weight:900; margin-bottom:9px; }
+.progress-wrap { height:9px; border-radius:999px; background:rgba(255,255,255,.10); overflow:hidden; }
+.progress-bar { height:9px; border-radius:999px; background:linear-gradient(90deg, var(--orange), var(--orange3)); }
+.tabs {
+  display:flex; gap:10px; justify-content:center; flex-wrap:wrap;
+  background:linear-gradient(180deg, rgba(30,30,34,.72), rgba(16,16,19,.72));
+  border:1px solid rgba(255,255,255,.07); border-radius:999px; padding:8px; width:fit-content; margin:0 auto 18px;
+}
+.tab-btn {
+  border:0; border-radius:999px; padding:8px 20px; font-weight:900; cursor:pointer;
+  background:transparent; color:var(--text); font-family:inherit;
+}
+.tab-btn.active { background:linear-gradient(135deg, var(--orange), var(--orange2)); color:#111; }
+.panel { display:none; }
+.panel.active { display:block; }
+.metrics { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:18px; }
+@media (max-width:900px) { .metrics { grid-template-columns:1fr 1fr; } }
+.metric {
+  background:linear-gradient(180deg, rgba(34,34,39,.98), rgba(18,18,21,.98));
+  border:1px solid rgba(255,255,255,.075); border-bottom:2px solid var(--orange);
+  border-radius:20px; padding:16px 17px;
+}
+.m-label { color:var(--muted); font-weight:700; font-size:13px; }
+.m-value { font-size:28px; font-weight:900; margin-top:6px; }
+.charts { display:grid; grid-template-columns:1fr 1.35fr; gap:16px; }
+@media (max-width:1000px) { .charts { grid-template-columns:1fr; } }
+.chart-card {
+  background:rgba(21,21,25,.95); border:1px solid rgba(255,255,255,.07);
+  border-radius:22px; padding:18px;
+}
+.chart-card h3 { color:var(--orange); font-size:16px; margin-bottom:14px; }
+.donut-wrap { display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+.donut { width:210px; height:210px; border-radius:50%; position:relative; flex-shrink:0; }
+.donut-hole {
+  position:absolute; inset:36px; border-radius:50%; background:#151519;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+}
+.donut-hole strong { font-size:18px; }
+.donut-hole span { color:var(--muted); font-size:12px; }
+.legend { display:flex; flex-direction:column; gap:8px; flex:1; min-width:180px; }
+.legend-item { display:grid; grid-template-columns:12px 1fr auto; gap:8px; align-items:center; font-size:12px; }
+.swatch { width:10px; height:10px; border-radius:3px; }
+.bar-legend { display:flex; gap:14px; align-items:center; color:var(--muted); font-size:12px; margin-bottom:12px; }
+.dot { width:10px; height:10px; border-radius:3px; display:inline-block; margin-right:6px; }
+.dot.qr { background:var(--orange); }
+.dot.otp { background:var(--orange2); }
+.bar-row { display:grid; grid-template-columns:140px 1fr 110px; gap:10px; align-items:center; margin-bottom:10px; }
+@media (max-width:700px) { .bar-row { grid-template-columns:1fr; } }
+.bar-label { font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.bar-tracks { display:flex; flex-direction:column; gap:4px; }
+.bar { height:10px; border-radius:8px; }
+.bar.qr { background:var(--orange); }
+.bar.otp { background:var(--orange2); }
+.bar-vals { display:flex; flex-direction:column; font-size:11px; color:var(--muted); text-align:right; }
+.table-title { margin:22px 0 12px; font-size:16px; }
+.table-wrap {
+  border-radius:18px; overflow:auto; max-height:420px;
+  border:1px solid rgba(255,255,255,.07); box-shadow:0 16px 45px rgba(0,0,0,.20);
+}
+table { width:100%; border-collapse:collapse; text-align:center; }
+th { position:sticky; top:0; background:#19191f; color:#d8d8de; padding:12px; font-size:13px; }
+td { background:#101014; padding:10px 12px; border-top:1px solid rgba(255,255,255,.06); font-size:13px; font-weight:600; }
+.footer { margin-top:30px; color:var(--soft); font-size:12px; text-align:center; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <h1>QR <span>Performance</span> Report</h1>
+      <p>Weekly dashboard for qualified request and OTP verified QR by attribution channel</p>
+    </header>
+
+    <h2 class="section-title">Weekly <span>Overview</span></h2>
+    <div class="cards">
+      
+    <article class="week-card">
+      <div class="week-top">
+        <div>
+          <div class="week-name">Week 01</div>
+          <div class="week-date">1405/04/27 to 1405/05/02</div>
+        </div>
+        <div class="week-index">1</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-line"><span class="kpi-label">qualified request</span><span class="kpi-value">27,941</span></div>
+        <div class="kpi-line"><span class="kpi-label">OTP verified QR</span><span class="kpi-value">25,180</span></div>
+      </div>
+      <div class="target-box">
+        <div class="target-row"><span>OTP Target</span><span>30,000 | 83.9%</span></div>
+        <div class="progress-wrap"><div class="progress-bar" style="width:83.9%"></div></div>
+      </div>
+    </article>
+    <article class="week-card">
+      <div class="week-top">
+        <div>
+          <div class="week-name">Week 02</div>
+          <div class="week-date">1405/05/03 to 1405/05/09</div>
+        </div>
+        <div class="week-index">2</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-line"><span class="kpi-label">qualified request</span><span class="kpi-value">29,987</span></div>
+        <div class="kpi-line"><span class="kpi-label">OTP verified QR</span><span class="kpi-value">27,340</span></div>
+      </div>
+      <div class="target-box">
+        <div class="target-row"><span>OTP Target</span><span>26,000 | 105.2%</span></div>
+        <div class="progress-wrap"><div class="progress-bar" style="width:100%"></div></div>
+      </div>
+    </article>
+    <article class="week-card">
+      <div class="week-top">
+        <div>
+          <div class="week-name">Week 03</div>
+          <div class="week-date">1405/05/10 to 1405/05/16</div>
+        </div>
+        <div class="week-index">3</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-line"><span class="kpi-label">qualified request</span><span class="kpi-value">32,808</span></div>
+        <div class="kpi-line"><span class="kpi-label">OTP verified QR</span><span class="kpi-value">30,269</span></div>
+      </div>
+      <div class="target-box">
+        <div class="target-row"><span>OTP Target</span><span>26,000 | 116.4%</span></div>
+        <div class="progress-wrap"><div class="progress-bar" style="width:100%"></div></div>
+      </div>
+    </article>
+    </div>
+
+    <h2 class="section-title">Weekly <span>Channel Analysis</span></h2>
+    <div class="tabs"><button class="tab-btn active" data-tab="w1">Week 01</button><button class="tab-btn" data-tab="w2">Week 02</button><button class="tab-btn" data-tab="w3">Week 03</button></div>
+    
+    <section class="panel active" id="w1">
+      <div class="metrics">
+        <div class="metric"><div class="m-label">qualified request</div><div class="m-value">27,941</div></div>
+        <div class="metric"><div class="m-label">OTP verified QR</div><div class="m-value">25,180</div></div>
+        <div class="metric"><div class="m-label">OTP Target</div><div class="m-value">30,000</div></div>
+        <div class="metric"><div class="m-label">Achievement</div><div class="m-value">83.9%</div></div>
+      </div>
+      <div class="charts">
+        <div class="chart-card">
+          <h3>Channel Share | OTP verified QR</h3>
+          <div class="donut-wrap">
+          <div class="donut" style="background: conic-gradient(#ff8a00 0.00% 35.63%, #ffb347 35.63% 44.86%, #d98200 44.86% 51.77%, #c46f12 51.77% 58.35%, #a85d1f 58.35% 64.82%, #8f6842 64.82% 70.58%, #b88a55 70.58% 75.09%, #d6a86a 75.09% 78.78%, #7a7a82 78.78% 100.00%)"><div class="donut-hole"><strong>25,180</strong><span>Total</span></div></div>
+          <div class="legend"><div class="legend-item"><span class="swatch" style="background:#ff8a00"></span><span>organic</span><strong>8,972</strong></div><div class="legend-item"><span class="swatch" style="background:#ffb347"></span><span>Jaryan-inchannel</span><strong>2,324</strong></div><div class="legend-item"><span class="swatch" style="background:#d98200"></span><span>pishgam-smsretargeting</span><strong>1,740</strong></div><div class="legend-item"><span class="swatch" style="background:#c46f12"></span><span>Yektanet-action</span><strong>1,657</strong></div><div class="legend-item"><span class="swatch" style="background:#a85d1f"></span><span>yektanet-bale</span><strong>1,628</strong></div><div class="legend-item"><span class="swatch" style="background:#8f6842"></span><span>Direct</span><strong>1,450</strong></div><div class="legend-item"><span class="swatch" style="background:#b88a55"></span><span>offline-offline</span><strong>1,136</strong></div><div class="legend-item"><span class="swatch" style="background:#d6a86a"></span><span>INTRACK</span><strong>929</strong></div><div class="legend-item"><span class="swatch" style="background:#7a7a82"></span><span>Others</span><strong>5,344</strong></div></div>
+        </div>
+        </div>
+        <div class="chart-card">
+          <h3>Top 10 Channels | QR vs OTP</h3>
+          <div class="bar-legend"><span class="dot qr"></span>qualified request<span class="dot otp"></span>OTP verified QR</div>
+          <div class="bars"><div class="bar-row">
+          <div class="bar-label">organic</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:100.0%" title="QR 9,669"></div>
+            <div class="bar otp" style="width:92.8%" title="OTP 8,972"></div>
+          </div>
+          <div class="bar-vals"><span>9,669</span><span>8,972</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">Jaryan-inchannel</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:30.0%" title="QR 2,904"></div>
+            <div class="bar otp" style="width:24.0%" title="OTP 2,324"></div>
+          </div>
+          <div class="bar-vals"><span>2,904</span><span>2,324</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">pishgam-smsretargeting</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:19.4%" title="QR 1,873"></div>
+            <div class="bar otp" style="width:18.0%" title="OTP 1,740"></div>
+          </div>
+          <div class="bar-vals"><span>1,873</span><span>1,740</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">Yektanet-action</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:18.8%" title="QR 1,822"></div>
+            <div class="bar otp" style="width:17.1%" title="OTP 1,657"></div>
+          </div>
+          <div class="bar-vals"><span>1,822</span><span>1,657</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">yektanet-bale</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:19.2%" title="QR 1,853"></div>
+            <div class="bar otp" style="width:16.8%" title="OTP 1,628"></div>
+          </div>
+          <div class="bar-vals"><span>1,853</span><span>1,628</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">Direct</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:16.2%" title="QR 1,570"></div>
+            <div class="bar otp" style="width:15.0%" title="OTP 1,450"></div>
+          </div>
+          <div class="bar-vals"><span>1,570</span><span>1,450</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">offline-offline</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:11.8%" title="QR 1,137"></div>
+            <div class="bar otp" style="width:11.7%" title="OTP 1,136"></div>
+          </div>
+          <div class="bar-vals"><span>1,137</span><span>1,136</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">INTRACK</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:10.2%" title="QR 987"></div>
+            <div class="bar otp" style="width:9.6%" title="OTP 929"></div>
+          </div>
+          <div class="bar-vals"><span>987</span><span>929</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">yektanet-balepv</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:8.4%" title="QR 816"></div>
+            <div class="bar otp" style="width:8.0%" title="OTP 774"></div>
+          </div>
+          <div class="bar-vals"><span>816</span><span>774</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">blog</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:8.5%" title="QR 822"></div>
+            <div class="bar otp" style="width:7.3%" title="OTP 708"></div>
+          </div>
+          <div class="bar-vals"><span>822</span><span>708</span></div>
+        </div></div>
+        </div>
+      </div>
+      <h3 class="table-title">Channel Detail</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>attribution_title</th><th>qualified request</th><th>OTP verified QR</th></tr></thead>
+          <tbody><tr><td>organic</td><td>9,669</td><td>8,972</td></tr><tr><td>Jaryan-inchannel</td><td>2,904</td><td>2,324</td></tr><tr><td>pishgam-smsretargeting</td><td>1,873</td><td>1,740</td></tr><tr><td>Yektanet-action</td><td>1,822</td><td>1,657</td></tr><tr><td>yektanet-bale</td><td>1,853</td><td>1,628</td></tr><tr><td>Direct</td><td>1,570</td><td>1,450</td></tr><tr><td>offline-offline</td><td>1,137</td><td>1,136</td></tr><tr><td>INTRACK</td><td>987</td><td>929</td></tr><tr><td>yektanet-balepv</td><td>816</td><td>774</td></tr><tr><td>blog</td><td>822</td><td>708</td></tr><tr><td>Chavosh-social media</td><td>704</td><td>636</td></tr><tr><td>affiliate program</td><td>576</td><td>525</td></tr><tr><td>asanpardakht-icon</td><td>520</td><td>447</td></tr><tr><td>yektanet-soroush</td><td>523</td><td>395</td></tr><tr><td>googleads</td><td>397</td><td>371</td></tr><tr><td>Tapsell-web-native</td><td>337</td><td>273</td></tr><tr><td>Pump</td><td>271</td><td>228</td></tr><tr><td>Yelloadwice-cpa</td><td>243</td><td>199</td></tr><tr><td>Yelloadwise-icon</td><td>185</td><td>151</td></tr><tr><td>yektanet-inapp</td><td>103</td><td>95</td></tr><tr><td>bama-baner</td><td>90</td><td>84</td></tr><tr><td>yektanet-rubikapv</td><td>68</td><td>61</td></tr><tr><td>tapsell_web_banner</td><td>62</td><td>55</td></tr><tr><td>tapsell-inapp</td><td>42</td><td>39</td></tr><tr><td>signal-app</td><td>50</td><td>37</td></tr><tr><td>Advice-telegram</td><td>32</td><td>32</td></tr><tr><td>offline-branch</td><td>34</td><td>32</td></tr><tr><td>Varzesh3-bannerlivescore</td><td>36</td><td>27</td></tr><tr><td>toolbox-app</td><td>28</td><td>21</td></tr><tr><td>yektanet-push</td><td>29</td><td>21</td></tr><tr><td>intrack-incoming call</td><td>20</td><td>18</td></tr><tr><td>Tapsell-bale</td><td>25</td><td>17</td></tr><tr><td>Pishgam-smsBULK</td><td>16</td><td>14</td></tr><tr><td>Bale-pin</td><td>10</td><td>10</td></tr><tr><td>Akharinkhodro-banner</td><td>10</td><td>8</td></tr><tr><td>Tapsell-khabarvarzeshi</td><td>10</td><td>8</td></tr><tr><td>sanbuk-inchannel</td><td>9</td><td>7</td></tr><tr><td>social-owned-bale</td><td>6</td><td>6</td></tr><tr><td>intrack-web-push</td><td>4</td><td>4</td></tr><tr><td>yektanet-Divar</td><td>6</td><td>4</td></tr><tr><td>INTRACK-crawler</td><td>3</td><td>3</td></tr><tr><td>toolbox-banner</td><td>4</td><td>3</td></tr><tr><td>ecrm-retargeting-m</td><td>3</td><td>3</td></tr><tr><td>chatgpt</td><td>3</td><td>3</td></tr><tr><td>socianet-insta</td><td>2</td><td>2</td></tr><tr><td>Social-owned-telegram</td><td>2</td><td>2</td></tr><tr><td>Social-owned-instagram</td><td>2</td><td>2</td></tr><tr><td>Affilio</td><td>1</td><td>1</td></tr><tr><td>pishgam-lba</td><td>1</td><td>1</td></tr><tr><td>ecrm-mediana</td><td>1</td><td>1</td></tr><tr><td>pedal-banner</td><td>2</td><td>1</td></tr><tr><td>pishgam-sms</td><td>1</td><td>1</td></tr><tr><td>pishgam-qcom</td><td>1</td><td>1</td></tr><tr><td>Tapsell-web-RN</td><td>2</td><td>1</td></tr><tr><td>social-paid-instagram</td><td>1</td><td>1</td></tr><tr><td>yektanet-cpa</td><td>1</td><td>1</td></tr><tr><td>social-bio</td><td>1</td><td>1</td></tr><tr><td>nazarkadeh</td><td>1</td><td>1</td></tr><tr><td>Sanbuk-reportage</td><td>1</td><td>1</td></tr><tr><td>social-paid-telegram</td><td>1</td><td>1</td></tr><tr><td>tapsell-banner</td><td>1</td><td>1</td></tr><tr><td>yektanet-sms</td><td>1</td><td>1</td></tr><tr><td>yektanet-push-targeted</td><td>1</td><td>1</td></tr><tr><td>Yelloadwise-sms</td><td>1</td><td>1</td></tr><tr><td>Varzesh3-preroll</td><td>1</td><td>1</td></tr><tr><td>Yelloadwise-sms-ads</td><td>1</td><td>1</td></tr><tr><td>badesaba-banner</td><td>1</td><td>0</td></tr><tr><td>Catalog-sellar</td><td>1</td><td>0</td></tr><tr><td>chavosh-web</td><td>0</td><td>0</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="panel" id="w2">
+      <div class="metrics">
+        <div class="metric"><div class="m-label">qualified request</div><div class="m-value">29,987</div></div>
+        <div class="metric"><div class="m-label">OTP verified QR</div><div class="m-value">27,340</div></div>
+        <div class="metric"><div class="m-label">OTP Target</div><div class="m-value">26,000</div></div>
+        <div class="metric"><div class="m-label">Achievement</div><div class="m-value">105.2%</div></div>
+      </div>
+      <div class="charts">
+        <div class="chart-card">
+          <h3>Channel Share | OTP verified QR</h3>
+          <div class="donut-wrap">
+          <div class="donut" style="background: conic-gradient(#ff8a00 0.00% 37.71%, #ffb347 37.71% 51.62%, #d98200 51.62% 57.88%, #c46f12 57.88% 63.07%, #a85d1f 63.07% 68.13%, #8f6842 68.13% 72.76%, #b88a55 72.76% 76.17%, #d6a86a 76.17% 79.45%, #7a7a82 79.45% 100.00%)"><div class="donut-hole"><strong>27,340</strong><span>Total</span></div></div>
+          <div class="legend"><div class="legend-item"><span class="swatch" style="background:#ff8a00"></span><span>organic</span><strong>10,309</strong></div><div class="legend-item"><span class="swatch" style="background:#ffb347"></span><span>Yektanet-action</span><strong>3,803</strong></div><div class="legend-item"><span class="swatch" style="background:#d98200"></span><span>Direct</span><strong>1,712</strong></div><div class="legend-item"><span class="swatch" style="background:#c46f12"></span><span>yektanet-bale</span><strong>1,420</strong></div><div class="legend-item"><span class="swatch" style="background:#a85d1f"></span><span>offline-offline</span><strong>1,384</strong></div><div class="legend-item"><span class="swatch" style="background:#8f6842"></span><span>Jaryan-inchannel</span><strong>1,265</strong></div><div class="legend-item"><span class="swatch" style="background:#b88a55"></span><span>yektanet-balepv</span><strong>933</strong></div><div class="legend-item"><span class="swatch" style="background:#d6a86a"></span><span>INTRACK</span><strong>896</strong></div><div class="legend-item"><span class="swatch" style="background:#7a7a82"></span><span>Others</span><strong>5,618</strong></div></div>
+        </div>
+        </div>
+        <div class="chart-card">
+          <h3>Top 10 Channels | QR vs OTP</h3>
+          <div class="bar-legend"><span class="dot qr"></span>qualified request<span class="dot otp"></span>OTP verified QR</div>
+          <div class="bars"><div class="bar-row">
+          <div class="bar-label">organic</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:100.0%" title="QR 11,090"></div>
+            <div class="bar otp" style="width:93.0%" title="OTP 10,309"></div>
+          </div>
+          <div class="bar-vals"><span>11,090</span><span>10,309</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">Yektanet-action</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:37.0%" title="QR 4,099"></div>
+            <div class="bar otp" style="width:34.3%" title="OTP 3,803"></div>
+          </div>
+          <div class="bar-vals"><span>4,099</span><span>3,803</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">Direct</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:16.8%" title="QR 1,867"></div>
+            <div class="bar otp" style="width:15.4%" title="OTP 1,712"></div>
+          </div>
+          <div class="bar-vals"><span>1,867</span><span>1,712</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">yektanet-bale</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:14.7%" title="QR 1,635"></div>
+            <div class="bar otp" style="width:12.8%" title="OTP 1,420"></div>
+          </div>
+          <div class="bar-vals"><span>1,635</span><span>1,420</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">offline-offline</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:12.5%" title="QR 1,384"></div>
+            <div class="bar otp" style="width:12.5%" title="OTP 1,384"></div>
+          </div>
+          <div class="bar-vals"><span>1,384</span><span>1,384</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">Jaryan-inchannel</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:14.3%" title="QR 1,585"></div>
+            <div class="bar otp" style="width:11.4%" title="OTP 1,265"></div>
+          </div>
+          <div class="bar-vals"><span>1,585</span><span>1,265</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">yektanet-balepv</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:8.9%" title="QR 992"></div>
+            <div class="bar otp" style="width:8.4%" title="OTP 933"></div>
+          </div>
+          <div class="bar-vals"><span>992</span><span>933</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">INTRACK</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:8.5%" title="QR 943"></div>
+            <div class="bar otp" style="width:8.1%" title="OTP 896"></div>
+          </div>
+          <div class="bar-vals"><span>943</span><span>896</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">blog</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:9.2%" title="QR 1,017"></div>
+            <div class="bar otp" style="width:7.9%" title="OTP 879"></div>
+          </div>
+          <div class="bar-vals"><span>1,017</span><span>879</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">pishgam-smsretargeting</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:7.2%" title="QR 799"></div>
+            <div class="bar otp" style="width:6.7%" title="OTP 747"></div>
+          </div>
+          <div class="bar-vals"><span>799</span><span>747</span></div>
+        </div></div>
+        </div>
+      </div>
+      <h3 class="table-title">Channel Detail</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>attribution_title</th><th>qualified request</th><th>OTP verified QR</th></tr></thead>
+          <tbody><tr><td>organic</td><td>11,090</td><td>10,309</td></tr><tr><td>Yektanet-action</td><td>4,099</td><td>3,803</td></tr><tr><td>Direct</td><td>1,867</td><td>1,712</td></tr><tr><td>yektanet-bale</td><td>1,635</td><td>1,420</td></tr><tr><td>offline-offline</td><td>1,384</td><td>1,384</td></tr><tr><td>Jaryan-inchannel</td><td>1,585</td><td>1,265</td></tr><tr><td>yektanet-balepv</td><td>992</td><td>933</td></tr><tr><td>INTRACK</td><td>943</td><td>896</td></tr><tr><td>blog</td><td>1,017</td><td>879</td></tr><tr><td>pishgam-smsretargeting</td><td>799</td><td>747</td></tr><tr><td>Chavosh-social media</td><td>706</td><td>649</td></tr><tr><td>googleads</td><td>606</td><td>554</td></tr><tr><td>affiliate program</td><td>551</td><td>514</td></tr><tr><td>asanpardakht-icon</td><td>469</td><td>418</td></tr><tr><td>yektanet-soroush</td><td>481</td><td>337</td></tr><tr><td>Jaryan-session</td><td>295</td><td>253</td></tr><tr><td>Tapsell-bale</td><td>296</td><td>247</td></tr><tr><td>Pump</td><td>244</td><td>208</td></tr><tr><td>Tapsell-web-native</td><td>224</td><td>190</td></tr><tr><td>bama-baner</td><td>153</td><td>131</td></tr><tr><td>Pishgam-smsBULK</td><td>86</td><td>84</td></tr><tr><td>Yelloadwise-icon</td><td>75</td><td>63</td></tr><tr><td>signal-app</td><td>51</td><td>44</td></tr><tr><td>yektanet-inapp</td><td>41</td><td>38</td></tr><tr><td>yektanet-rubikapv</td><td>35</td><td>34</td></tr><tr><td>Yelloadwice-cpa</td><td>31</td><td>27</td></tr><tr><td>offline-branch</td><td>24</td><td>24</td></tr><tr><td>Azkivam-sms</td><td>22</td><td>22</td></tr><tr><td>intrack-incoming call</td><td>26</td><td>21</td></tr><tr><td>Varzesh3-bannerlivescore</td><td>18</td><td>16</td></tr><tr><td>toolbox-app</td><td>20</td><td>15</td></tr><tr><td>tapsell-inapp</td><td>17</td><td>14</td></tr><tr><td>Advice-telegram</td><td>14</td><td>13</td></tr><tr><td>Bale-pin</td><td>7</td><td>7</td></tr><tr><td>Social-owned-telegram</td><td>8</td><td>7</td></tr><tr><td>INTRACK-crawler</td><td>6</td><td>6</td></tr><tr><td>Akharinkhodro-banner</td><td>5</td><td>5</td></tr><tr><td>yektanet-cpc-igap</td><td>5</td><td>4</td></tr><tr><td>Pishgam-dealers-crawl</td><td>5</td><td>4</td></tr><tr><td>tapsell_web_banner</td><td>3</td><td>3</td></tr><tr><td>Yelloadwise-sms-ads</td><td>3</td><td>3</td></tr><tr><td>yektanet-uranus</td><td>3</td><td>3</td></tr><tr><td>social-owned-bale</td><td>3</td><td>3</td></tr><tr><td>pedal-banner</td><td>5</td><td>3</td></tr><tr><td>jaryan-telegramads</td><td>4</td><td>3</td></tr><tr><td>Tapsell-khabarvarzeshi</td><td>2</td><td>2</td></tr><tr><td>ecrm-retargeting-m</td><td>2</td><td>2</td></tr><tr><td>nazarkadeh</td><td>2</td><td>2</td></tr><tr><td>social-bio</td><td>2</td><td>2</td></tr><tr><td>toolbox-banner</td><td>3</td><td>2</td></tr><tr><td>yektanet-cpc-gap</td><td>3</td><td>2</td></tr><tr><td>yektanet-cpa</td><td>2</td><td>2</td></tr><tr><td>yektanet-rubika</td><td>1</td><td>1</td></tr><tr><td>yektanet-push</td><td>1</td><td>1</td></tr><tr><td>Catalog-sellar</td><td>1</td><td>1</td></tr><tr><td>Affilio</td><td>1</td><td>1</td></tr><tr><td>Najva-push</td><td>1</td><td>1</td></tr><tr><td>chatgpt</td><td>1</td><td>1</td></tr><tr><td>pishgam-sms</td><td>1</td><td>1</td></tr><tr><td>sanbuk-inchannel</td><td>3</td><td>1</td></tr><tr><td>social-paid-instagram</td><td>1</td><td>1</td></tr><tr><td>Tapsell-web-Nativevideo</td><td>2</td><td>1</td></tr><tr><td>yektanet-Divar</td><td>1</td><td>1</td></tr><tr><td>badesaba-banner</td><td>1</td><td>0</td></tr><tr><td>AZKI-sms</td><td>0</td><td>0</td></tr><tr><td>ecrm-mediana</td><td>0</td><td>0</td></tr><tr><td>intrack-web-push</td><td>2</td><td>0</td></tr><tr><td>not-valid</td><td>1</td><td>0</td></tr><tr><td>sanbuk-soroush-pin</td><td>0</td><td>0</td></tr><tr><td>sanbuk-akharinkhabar-push</td><td>0</td><td>0</td></tr><tr><td>pishgam-lba</td><td>0</td><td>0</td></tr><tr><td>social-owned-rubika</td><td>0</td><td>0</td></tr><tr><td>Varzesh3-preroll</td><td>0</td><td>0</td></tr><tr><td>tapsell_web-retargeting</td><td>0</td><td>0</td></tr><tr><td>yektanet-inapp-cpa</td><td>0</td><td>0</td></tr><tr><td>yektanet-push-targeted</td><td>0</td><td>0</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="panel" id="w3">
+      <div class="metrics">
+        <div class="metric"><div class="m-label">qualified request</div><div class="m-value">32,808</div></div>
+        <div class="metric"><div class="m-label">OTP verified QR</div><div class="m-value">30,269</div></div>
+        <div class="metric"><div class="m-label">OTP Target</div><div class="m-value">26,000</div></div>
+        <div class="metric"><div class="m-label">Achievement</div><div class="m-value">116.4%</div></div>
+      </div>
+      <div class="charts">
+        <div class="chart-card">
+          <h3>Channel Share | OTP verified QR</h3>
+          <div class="donut-wrap">
+          <div class="donut" style="background: conic-gradient(#ff8a00 0.00% 37.85%, #ffb347 37.85% 51.58%, #d98200 51.58% 57.65%, #c46f12 57.65% 63.12%, #a85d1f 63.12% 67.61%, #8f6842 67.61% 71.18%, #b88a55 71.18% 74.41%, #d6a86a 74.41% 77.52%, #7a7a82 77.52% 100.00%)"><div class="donut-hole"><strong>30,269</strong><span>Total</span></div></div>
+          <div class="legend"><div class="legend-item"><span class="swatch" style="background:#ff8a00"></span><span>organic</span><strong>11,456</strong></div><div class="legend-item"><span class="swatch" style="background:#ffb347"></span><span>Yektanet-action</span><strong>4,157</strong></div><div class="legend-item"><span class="swatch" style="background:#d98200"></span><span>Direct</span><strong>1,836</strong></div><div class="legend-item"><span class="swatch" style="background:#c46f12"></span><span>yektanet-bale</span><strong>1,657</strong></div><div class="legend-item"><span class="swatch" style="background:#a85d1f"></span><span>offline-offline</span><strong>1,358</strong></div><div class="legend-item"><span class="swatch" style="background:#8f6842"></span><span>INTRACK</span><strong>1,082</strong></div><div class="legend-item"><span class="swatch" style="background:#b88a55"></span><span>blog</span><strong>978</strong></div><div class="legend-item"><span class="swatch" style="background:#d6a86a"></span><span>googleads</span><strong>942</strong></div><div class="legend-item"><span class="swatch" style="background:#7a7a82"></span><span>Others</span><strong>6,803</strong></div></div>
+        </div>
+        </div>
+        <div class="chart-card">
+          <h3>Top 10 Channels | QR vs OTP</h3>
+          <div class="bar-legend"><span class="dot qr"></span>qualified request<span class="dot otp"></span>OTP verified QR</div>
+          <div class="bars"><div class="bar-row">
+          <div class="bar-label">organic</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:100.0%" title="QR 12,056"></div>
+            <div class="bar otp" style="width:95.0%" title="OTP 11,456"></div>
+          </div>
+          <div class="bar-vals"><span>12,056</span><span>11,456</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">Yektanet-action</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:37.7%" title="QR 4,543"></div>
+            <div class="bar otp" style="width:34.5%" title="OTP 4,157"></div>
+          </div>
+          <div class="bar-vals"><span>4,543</span><span>4,157</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">Direct</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:16.1%" title="QR 1,939"></div>
+            <div class="bar otp" style="width:15.2%" title="OTP 1,836"></div>
+          </div>
+          <div class="bar-vals"><span>1,939</span><span>1,836</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">yektanet-bale</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:15.3%" title="QR 1,847"></div>
+            <div class="bar otp" style="width:13.7%" title="OTP 1,657"></div>
+          </div>
+          <div class="bar-vals"><span>1,847</span><span>1,657</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">offline-offline</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:11.3%" title="QR 1,358"></div>
+            <div class="bar otp" style="width:11.3%" title="OTP 1,358"></div>
+          </div>
+          <div class="bar-vals"><span>1,358</span><span>1,358</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">INTRACK</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:9.4%" title="QR 1,139"></div>
+            <div class="bar otp" style="width:9.0%" title="OTP 1,082"></div>
+          </div>
+          <div class="bar-vals"><span>1,139</span><span>1,082</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">blog</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:9.0%" title="QR 1,091"></div>
+            <div class="bar otp" style="width:8.1%" title="OTP 978"></div>
+          </div>
+          <div class="bar-vals"><span>1,091</span><span>978</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">googleads</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:8.2%" title="QR 992"></div>
+            <div class="bar otp" style="width:7.8%" title="OTP 942"></div>
+          </div>
+          <div class="bar-vals"><span>992</span><span>942</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">yektanet-balepv</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:8.4%" title="QR 1,017"></div>
+            <div class="bar otp" style="width:7.8%" title="OTP 939"></div>
+          </div>
+          <div class="bar-vals"><span>1,017</span><span>939</span></div>
+        </div><div class="bar-row">
+          <div class="bar-label">Jaryan-inchannel</div>
+          <div class="bar-tracks">
+            <div class="bar qr" style="width:8.0%" title="QR 959"></div>
+            <div class="bar otp" style="width:6.8%" title="OTP 819"></div>
+          </div>
+          <div class="bar-vals"><span>959</span><span>819</span></div>
+        </div></div>
+        </div>
+      </div>
+      <h3 class="table-title">Channel Detail</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>attribution_title</th><th>qualified request</th><th>OTP verified QR</th></tr></thead>
+          <tbody><tr><td>organic</td><td>12,056</td><td>11,456</td></tr><tr><td>Yektanet-action</td><td>4,543</td><td>4,157</td></tr><tr><td>Direct</td><td>1,939</td><td>1,836</td></tr><tr><td>yektanet-bale</td><td>1,847</td><td>1,657</td></tr><tr><td>offline-offline</td><td>1,358</td><td>1,358</td></tr><tr><td>INTRACK</td><td>1,139</td><td>1,082</td></tr><tr><td>blog</td><td>1,091</td><td>978</td></tr><tr><td>googleads</td><td>992</td><td>942</td></tr><tr><td>yektanet-balepv</td><td>1,017</td><td>939</td></tr><tr><td>Jaryan-inchannel</td><td>959</td><td>819</td></tr><tr><td>Jaryan-session</td><td>1,020</td><td>757</td></tr><tr><td>Chavosh-social media</td><td>806</td><td>747</td></tr><tr><td>Tapsell-bale</td><td>693</td><td>580</td></tr><tr><td>affiliate program</td><td>521</td><td>494</td></tr><tr><td>asanpardakht-icon</td><td>504</td><td>448</td></tr><tr><td>Yelloadwise-icon</td><td>408</td><td>368</td></tr><tr><td>Tapsell-web-native</td><td>311</td><td>253</td></tr><tr><td>yektanet-inapp</td><td>251</td><td>214</td></tr><tr><td>yektanet-soroush</td><td>256</td><td>193</td></tr><tr><td>pishgam-smsretargeting</td><td>146</td><td>142</td></tr><tr><td>bama-baner</td><td>161</td><td>140</td></tr><tr><td>sanbuk-action</td><td>145</td><td>137</td></tr><tr><td>Pump</td><td>157</td><td>130</td></tr><tr><td>badesaba-banner</td><td>65</td><td>56</td></tr><tr><td>signal-app</td><td>61</td><td>47</td></tr><tr><td>Chavosh-session</td><td>43</td><td>42</td></tr><tr><td>nan</td><td>44</td><td>38</td></tr><tr><td>toolbox-app</td><td>38</td><td>36</td></tr><tr><td>App install</td><td>32</td><td>32</td></tr><tr><td>tapsell-inapp</td><td>24</td><td>24</td></tr><tr><td>offline-branch</td><td>26</td><td>22</td></tr><tr><td>yektanet-rubikapv</td><td>18</td><td>17</td></tr><tr><td>yektanet-cpc-igap</td><td>16</td><td>15</td></tr><tr><td>Bale-pin</td><td>14</td><td>13</td></tr><tr><td>Pishgam-smsBULK</td><td>11</td><td>11</td></tr><tr><td>Tapsell-web-Nativevideo</td><td>11</td><td>10</td></tr><tr><td>social-owned-bale</td><td>10</td><td>9</td></tr><tr><td>Akharinkhodro-banner</td><td>8</td><td>7</td></tr><tr><td>Social-owned-instagram</td><td>5</td><td>5</td></tr><tr><td>yektanet-Divar</td><td>4</td><td>4</td></tr><tr><td>pedal-banner</td><td>4</td><td>4</td></tr><tr><td>intrack-incoming call</td><td>4</td><td>4</td></tr><tr><td>sanbuk-telegram</td><td>3</td><td>3</td></tr><tr><td>Social-owned-telegram</td><td>4</td><td>3</td></tr><tr><td>intrack-web-push</td><td>3</td><td>3</td></tr><tr><td>toolbox-banner</td><td>4</td><td>3</td></tr><tr><td>Tapsell-web-NB</td><td>2</td><td>2</td></tr><tr><td>nazarkadeh</td><td>2</td><td>2</td></tr><tr><td>Varzesh3-bannerlivescore</td><td>2</td><td>2</td></tr><tr><td>Affilio</td><td>2</td><td>2</td></tr><tr><td>Social-owned-linkedin</td><td>2</td><td>2</td></tr><tr><td>Yelloadwise-sms-ads</td><td>2</td><td>2</td></tr><tr><td>Yelloadwise-sms</td><td>2</td><td>2</td></tr><tr><td>yektanet-iranjib</td><td>2</td><td>2</td></tr><tr><td>social-owned-rubika</td><td>3</td><td>2</td></tr><tr><td>yektanet-cpa</td><td>2</td><td>2</td></tr><tr><td>Advice-telegram</td><td>1</td><td>1</td></tr><tr><td>social-paid-instagram</td><td>1</td><td>1</td></tr><tr><td>chatgpt</td><td>1</td><td>1</td></tr><tr><td>Azkivam-sms</td><td>1</td><td>1</td></tr><tr><td>chavosh-instagram</td><td>1</td><td>1</td></tr><tr><td>yektanet-sms</td><td>1</td><td>1</td></tr><tr><td>sanbuk-akharinkhabar-push</td><td>1</td><td>1</td></tr><tr><td>Pindo-SMS</td><td>1</td><td>1</td></tr><tr><td>Pishgam-dealers-crawl</td><td>1</td><td>1</td></tr><tr><td>ecrm-retargeting-m</td><td>1</td><td>1</td></tr><tr><td>digipay-sms</td><td>1</td><td>1</td></tr><tr><td>INTRACK-crawler</td><td>1</td><td>1</td></tr><tr><td>neshan-banner</td><td>1</td><td>1</td></tr><tr><td>tapsell_web-retargeting</td><td>2</td><td>1</td></tr><tr><td>AZKI-sms</td><td>0</td><td>0</td></tr><tr><td>sanbuk-inchannel</td><td>0</td><td>0</td></tr><tr><td>tapsell-banner</td><td>0</td><td>0</td></tr><tr><td>yektanet-rubika</td><td>0</td><td>0</td></tr><tr><td>yektanet-native</td><td>0</td><td>0</td></tr><tr><td>Yelloadwice-cpa</td><td>0</td><td>0</td></tr><tr><td>Zarebin-icon</td><td>0</td><td>0</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <p class="footer">Total rows are excluded from channel charts and tables. Weekly totals use total row if available.</p>
+  </div>
+  <script>
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.tab).classList.add('active');
+      });
+    });
+  </script>
+</body>
+</html>
